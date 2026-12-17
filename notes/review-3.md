@@ -22,3 +22,50 @@
 | 참고 | `reservations/views.py:65-66` | 하루 범위를 `make_aware(...)`로 만든다. 서울 시간대는 서머타임이 없어 문제가 없다. 설정 시간대가 서머타임 지역으로 바뀌면 `make_aware`가 모호한 시각 때문에 오류를 낼 수 있다. 추측이다. 설정 시간대를 직접 확인하지 않았다. | 지금은 고칠 필요가 없다. 대안은 `pickup_at__date=pickup_date`(날짜 필터)다. |
 | 참고 | `reservations/views.py:48-54` | 날짜 범위 검사(RP4)가 `now.date()`를 쓰고, 이번에 바뀐 줄은 아니다. | 이번 요청 범위 밖이라 그대로 둔다. |
 | 참고 | 작업 폴더 전체 | `git diff baseline-3`에는 `catalog/templatetags/member.py`, `templates/partials/header_extra.html`, `notes/review-2.md`도 나온다. 문제 2를 고친 변경으로 보인다. 추측이다. `fixed-2`에는 이 변경이 이미 들어 있고, `git diff fixed-2`에는 `reservations/views.py`만 나온다. | `[범위]`는 `--base fixed-2`로 확인한다. |
+
+---
+
+# 두 번째 리뷰 — 범위 `fixed-2`...`HEAD` (문제 3 담당 서브에이전트 보고)
+
+## 결론
+문제 3의 `fixed-2`부터 HEAD까지 변경은 명세와 맞고, 필수 수정은 없다. `check.py 3 --label after`에서 회귀 8/8, 재현 2/2가 통과했고 측정도 5/5가 규칙과 같다. 참고 1건이 있다.
+
+범위 확인: `fixed-2`는 `4760a51`로 풀리고 diff는 비어 있지 않다. 커밋은 `ae0b627` 하나다. 앱 코드 변경은 `reservations/views.py`뿐이고, `notes/review-3.md`는 제외했다.
+
+## Standards
+| 구분 | 파일:줄 | 무엇이 문제인가 | 근거 | 고칠 방법 |
+|---|---|---|---|---|
+| 참고 | `reservations/views.py:66-67` | 「가능한 Duplicated Code」: 서울 날짜를 `make_aware(combine(...))`로 시각으로 바꾸는 모양이 `pickup_at`(41줄)과 `day_start` · `next_day_start`에서 세 번 나온다. | 냄새 기준(판단 사항일 뿐 규칙 위반 아님) | 작은 도우미 하나로 묶을 수 있다. 다만 「원인에 직접 관련된 코드만」 고친다는 규칙이 우선하니 지금 모양도 허용된다. |
+
+CLAUDE.md 위반은 없다. 근거는 다음과 같다.
+- `git diff --stat baseline-3 HEAD -- . ':!notes'`로 본 변경 파일은 `reservations/views.py`와 문제 2 파일들(앞 단계의 `fixed-2` 이전 커밋 변경)뿐이다. 문제 3 수정 파일은 CONTRACT-3 「수정 파일」과 같은 `reservations/views.py` 하나다.
+- 테스트, `harness`의 `.py`, seed, `bakery/diagnostics.py`는 바뀌지 않았다. 검사 출력도 「테스트와 검증 도구 그대로」다.
+- 테스트 값에 맞춘 분기나 상수가 없다. 일반 코드로 고쳤다.
+- `--label after`의 `[범위] 실패`는 기준을 `baseline-3`으로 잡아서 생긴 것이다. 문제 2 파일 3개가 범위 밖으로 잡혔다. 도구 안내대로 `--base fixed-2`로 보면 `views.py`뿐이다. 이 `--base fixed-2` 실행은 하지 않았고, diff로만 확인했다.
+- 검사 명령이 `harness/results/3/measure-after.json`을 썼다. 검사 도구의 정상 출력이다.
+
+## Spec
+| 구분 | 파일:줄 | 무엇이 문제인가 | 인용한 명세 문장 | 고칠 방법 |
+|---|---|---|---|---|
+| (필수 수정 · 참고 모두) 없음 | | | | |
+
+| 항목 | 충족 | 근거 |
+|---|---|---|
+| RP1 | 충족 | `views.py:51`이 `pickup_date.weekday()`(월=0)와 `closed_weekday`(0=월, `models.py:14`)를 비교한다. 월요일(E2)은 거절, 일요일(E3)은 완료다. |
+| RP2 · RP3 · RP4 · RP5 | 충족(변경 없음) | 판단 코드는 그대로이고 회귀가 통과했다. |
+| RP6 | 충족 | 합계가 `[그날 00:00, 다음날 00:00)`이다. 시각이 달라도 더하고(E8 거절, E9 완료) 다른 날은 세지 않는다. |
+| 제약 1 | 충족 | 순서가 RP5 → RP4 → RP1 → RP2 → RP3 → RP6으로 그대로다. |
+| 제약 2 | 충족 | 저장 코드는 그대로이고 거절하면 저장하지 않는다. |
+| 제약 3 | 충족 | 문구와 `settings.RESERVATION_*`는 그대로다. 안내 문구도 설정값(`WEEKDAYS[closed_weekday]`)으로 만들며 날짜와 맞는다. |
+
+시간대와 경계(코드를 읽어 판단한 것)는 이렇다.
+- `TIME_ZONE="Asia/Seoul"`, `USE_TZ=True`(`settings.py:59-61`)다.
+- `make_aware`는 현재 시간대(서울)를 쓴다. 따라서 `day_start`는 서울 00:00이고, 서울 08:00 예약(UTC로는 전날 23:00)도 그 날짜 구간에 든다.
+- 구간이 `gte`와 `lt`라서 다음날 00:00은 빠지고 자정 경계가 겹치지 않는다.
+- 서울은 서머타임이 없어 하루 길이 문제도 없다. `make_aware` 모호성 예외도 없다.
+- 요일은 입력된 서울 날짜로 계산하므로 UTC로 밀리지 않는다.
+
+범위 밖 동작은 없다.
+
+## 한 줄 요약
+Standards는 참고 1건(Duplicated Code 가능성)이고 필수 수정은 없다. Spec은 지적 0건이고 RP1~RP6와 제약 1~3 모두 충족한다.
