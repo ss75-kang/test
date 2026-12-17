@@ -20,7 +20,7 @@ def count_queries(client, url="/products/"):
 
 
 class ProductListQueryTests(TestCase):
-    # 목록을 여는 쿼리 수가 상품 수와 무관하다
+    # 기능: 목록을 여는 쿼리 수가 상품 수와 무관하다 (G1) · F-CATALOG-009 · T-CATALOG-009-REG-001
     def test_g1_query_count_does_not_grow_with_products(self):
         category = make_category("대량", "bulk", display_order=99)
         stores = [make_store(), make_store(), make_store(is_open=False)]
